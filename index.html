@@ -1,0 +1,118 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MyFlix – Demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+  <style>
+    :root{--bg:#0b1020;--card:#131a33;--muted:#8fa0d6;--edge:#1f2a4d;--pri:#2a5bff}
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:#e7e9ee;font-family:Inter,system-ui}
+    header{display:flex;align-items:center;justify-content:space-between;padding:16px 24px;position:sticky;top:0;background:linear-gradient(#0b1020,rgba(11,16,32,.85))}
+    header h1{margin:0;font-size:24px} .muted{color:var(--muted)}
+    .wrap{max-width:1200px;margin:0 auto;padding:16px 24px}
+    .row{display:flex;gap:12px;align-items:center}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}
+    .card{background:var(--card);border:1px solid var(--edge);border-radius:14px;overflow:hidden;cursor:pointer;transition:transform .12s ease, box-shadow .12s ease}
+    .card:hover{transform:translateY(-2px);box-shadow:0 12px 30px rgba(0,0,0,.25)}
+    .poster{width:100%;aspect-ratio:2/3;object-fit:cover;display:block}
+    .title{padding:10px;font-weight:600}
+    /* Modal player */
+    .modal{position:fixed;inset:0;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;padding:24px}
+    .modal.open{display:flex}
+    .sheet{width:min(100%,980px);background:#000;border-radius:16px;border:1px solid #2a2a2a;padding:12px}
+    .sheet header{position:static;background:#000;padding:8px 12px}
+    video{width:100%;border-radius:12px;background:#000}
+    .close{background:#222;border:1px solid #444;color:#fff;border-radius:10px;padding:8px 12px;cursor:pointer}
+    .pill{border:1px solid var(--edge);border-radius:999px;padding:6px 10px;margin-left:12px}
+    .search{flex:1;max-width:420px} .search input{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--edge);background:#0e1530;color:#e7e9ee}
+    footer{color:var(--muted);text-align:center;padding:20px}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🍿 MyFlix <span class="muted" style="font-size:14px">demo</span></h1>
+    <div class="row search"><input id="q" placeholder="Search movies..." oninput="render()"/></div>
+    <div class="row"><span class="pill">Free • Local API</span></div>
+  </header>
+
+  <div class="wrap">
+    <div id="grid" class="grid"></div>
+  </div>
+
+  <div id="modal" class="modal" onclick="if(event.target.id==='modal') closePlayer()">
+    <div class="sheet">
+      <header class="row" style="justify-content:space-between">
+        <div class="row"><strong id="playTitle"></strong></div>
+        <button class="close" onclick="closePlayer()">✕ Close</button>
+      </header>
+      <video id="player" controls></video>
+    </div>
+  </div>
+
+  <!-- hls.js for Chrome/Edge desktop -->
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.8/dist/hls.min.js"></script>
+  <script>
+    // --- CONFIG: change if your API runs elsewhere ---
+    const API = 'http://localhost:4000/movies';
+
+    let MOVIES = [];
+    let filtered = [];
+
+    async function boot(){
+      try{
+        const res = await fetch(API);
+        MOVIES = await res.json();
+        filtered = MOVIES.slice();
+        render();
+      }catch(e){
+        document.getElementById('grid').innerHTML =
+          '<p class="muted">API not reachable. Is your backend on <code>localhost:4000</code> running?</p>';
+        console.error(e);
+      }
+    }
+
+    function render(){
+      const q = document.getElementById('q').value.trim().toLowerCase();
+      filtered = MOVIES.filter(m => m.title.toLowerCase().includes(q));
+      const grid = document.getElementById('grid');
+      grid.innerHTML = filtered.map(m => `
+        <div class="card" onclick='play(${JSON.stringify(m).replace(/'/g,"&#39;")})'>
+          <img class="poster" src="${m.poster}" alt="${m.title}"/>
+          <div class="title">${m.title}</div>
+        </div>
+      `).join('');
+    }
+
+    let hls;
+    function play(movie){
+      document.getElementById('playTitle').textContent = movie.title;
+      const video = document.getElementById('player');
+      // reset previous
+      if(hls){ hls.destroy(); hls = null }
+      video.pause(); video.removeAttribute('src'); video.load();
+
+      if (Hls.isSupported() && movie.url.endsWith('.m3u8')) {
+        hls = new Hls();
+        hls.loadSource(movie.url);
+        hls.attachMedia(video);
+      } else {
+        video.src = movie.url;
+      }
+      document.getElementById('modal').classList.add('open');
+      video.play().catch(()=>{});
+    }
+
+    function closePlayer(){
+      const video = document.getElementById('player');
+      if(hls){ hls.destroy(); hls = null }
+      video.pause(); video.removeAttribute('src'); video.load();
+      document.getElementById('modal').classList.remove('open');
+    }
+
+    boot();
+  </script>
+</body>
+</html>
